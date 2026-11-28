@@ -1,0 +1,241 @@
+{% extends '@MauticCore/Default/content.html.twig' %}
+
+{% block mauticContent %}dncdomain{% endblock %}
+
+{% block headerTitle %}{{ 'mautic.dncdomain.title'|trans }}{% endblock %}
+
+
+{% block content %}
+<style>
+  .dncd-wrap { padding: 15px; }
+  .dncd-filters .form-group { margin-right: 12px; margin-bottom: 10px; vertical-align: bottom; }
+  .dncd-filters label { display: block; font-weight: 600; margin-bottom: 4px; }
+  .dncd-domains td.num, .dncd-domains th.num { text-align: right; white-space: nowrap; }
+  .dncd-domains a[aria-current="true"] { font-weight: 700; text-decoration: underline; }
+  .dncd-status { margin: 10px 0 15px; font-size: 14px; }
+  .dncd-table td { vertical-align: middle; }
+  .dncd-table form { display: inline; margin: 0; }
+  .dncd-pager { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 15px 0; }
+  .dncd-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+</style>
+
+<div class="dncd-wrap">
+  <div class="btn-group pull-right" role="group" aria-label="Eksport CSV">
+    <a class="btn btn-default" href="{{ path('mautic_dncdomain_export', query|merge({'sep': ';'})) }}">
+      <i class="ri-download-line" aria-hidden="true"></i>
+      {{ 'mautic.dncdomain.export.semicolon'|trans }}
+    </a>
+    <a class="btn btn-default" href="{{ path('mautic_dncdomain_export', query|merge({'sep': ','})) }}">
+      <i class="ri-download-line" aria-hidden="true"></i>
+      {{ 'mautic.dncdomain.export.comma'|trans }}
+    </a>
+  </div>
+
+
+  {% if ownScopeOnly %}
+    <p class="alert alert-info">{{ 'mautic.dncdomain.scope.own'|trans }}</p>
+  {% endif %}
+
+  {# ---------- Filtry ---------- #}
+  <form method="get" action="{{ path('mautic_dncdomain_index') }}" class="form-inline dncd-filters" role="search" aria-label="{{ 'mautic.dncdomain.filters'|trans }}">
+    <div class="form-group">
+      <label for="dncd-domain">{{ 'mautic.dncdomain.filter.domain'|trans }}</label>
+      <input type="text" id="dncd-domain" name="domain" class="form-control" list="dncd-domain-list"
+             value="{{ filters.domain }}" placeholder="np. gmail.com lub .gov.pl" aria-describedby="dncd-domain-help" autocomplete="off">
+      <datalist id="dncd-domain-list">
+        {% for d in domainList %}
+          <option value="{{ d.domain }}">{{ d.domain }} ({{ d.total }})</option>
+        {% endfor %}
+      </datalist>
+      <span id="dncd-domain-help" class="help-block small">{{ 'mautic.dncdomain.filter.domain.help'|trans }}</span>
+    </div>
+
+    <div class="form-group">
+      <label for="dncd-reason">{{ 'mautic.dncdomain.filter.reason'|trans }}</label>
+      <select id="dncd-reason" name="reason" class="form-control">
+        <option value="">{{ 'mautic.dncdomain.filter.all'|trans }}</option>
+        {% for id, key in reasons %}
+          <option value="{{ id }}"{% if filters.reason == id %} selected{% endif %}>{{ ('mautic.dncdomain.reason.' ~ key)|trans }} ({{ id }})</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="dncd-channel">{{ 'mautic.dncdomain.filter.channel'|trans }}</label>
+      <select id="dncd-channel" name="channel" class="form-control">
+        <option value="">{{ 'mautic.dncdomain.filter.all'|trans }}</option>
+        {% for channel in channels %}
+          <option value="{{ channel }}"{% if filters.channel == channel %} selected{% endif %}>{{ ('mautic.dncdomain.channel.' ~ channel)|trans }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="dncd-q">{{ 'mautic.dncdomain.filter.q'|trans }}</label>
+      <input type="search" id="dncd-q" name="q" class="form-control" value="{{ filters.q }}" maxlength="100">
+    </div>
+
+    <div class="form-group">
+      <label for="dncd-sort">{{ 'mautic.dncdomain.filter.sort'|trans }}</label>
+      <select id="dncd-sort" name="sort" class="form-control">
+        {% for sort in sorts %}
+          <option value="{{ sort }}"{% if filters.sort == sort %} selected{% endif %}>{{ ('mautic.dncdomain.sort.' ~ sort)|trans }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="dncd-limit">{{ 'mautic.dncdomain.filter.limit'|trans }}</label>
+      <select id="dncd-limit" name="limit" class="form-control">
+        {% for l in limits %}
+          <option value="{{ l }}"{% if limit == l %} selected{% endif %}>{{ l }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="form-group">
+      <button type="submit" class="btn btn-primary">{{ 'mautic.dncdomain.filter.apply'|trans }}</button>
+      {% if query|length > 0 %}
+        <a class="btn btn-default" href="{{ path('mautic_dncdomain_index') }}">{{ 'mautic.dncdomain.filter.clear'|trans }}</a>
+      {% endif %}
+    </div>
+  </form>
+
+  <p class="dncd-status" role="status">
+    {{ 'mautic.dncdomain.summary.records'|trans({'%records%': counts.records, '%contacts%': counts.contacts}) }}
+    {% if filters.domain %}
+      — {{ 'mautic.dncdomain.summary.domain'|trans({'%domain%': filters.domain}) }}
+      <a href="{{ path('mautic_dncdomain_index', query|filter((v, k) => k != 'domain')) }}">{{ 'mautic.dncdomain.summary.all_domains'|trans }}</a>
+    {% endif %}
+  </p>
+
+  <div class="row">
+    {# ---------- Top domeny ---------- #}
+    <div class="col-md-4">
+      <div class="panel panel-default">
+        <div class="panel-heading">
+          <h2 class="panel-title">{{ 'mautic.dncdomain.top.title'|trans }}</h2>
+        </div>
+        <div class="panel-body">
+          <p class="small text-muted">{{ 'mautic.dncdomain.top.count'|trans({'%count%': domainCount}) }}</p>
+          {% if topDomains is empty %}
+            <p>{{ 'mautic.dncdomain.top.empty'|trans }}</p>
+          {% else %}
+            <div class="table-responsive">
+              <table class="table table-condensed table-hover dncd-domains">
+                <caption class="dncd-sr">{{ 'mautic.dncdomain.top.caption'|trans }}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'mautic.dncdomain.col.domain'|trans }}</th>
+                    <th scope="col" class="num">{{ 'mautic.dncdomain.col.total'|trans }}</th>
+                    <th scope="col" class="num"><abbr title="{{ 'mautic.dncdomain.reason.unsubscribed'|trans }}">{{ 'mautic.dncdomain.reason.unsubscribed.short'|trans }}</abbr></th>
+                    <th scope="col" class="num"><abbr title="{{ 'mautic.dncdomain.reason.bounced'|trans }}">{{ 'mautic.dncdomain.reason.bounced.short'|trans }}</abbr></th>
+                    <th scope="col" class="num"><abbr title="{{ 'mautic.dncdomain.reason.manual'|trans }}">{{ 'mautic.dncdomain.reason.manual.short'|trans }}</abbr></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for d in topDomains %}
+                    <tr{% if filters.domain == d.domain %} class="active"{% endif %}>
+                      <th scope="row">
+                        <a href="{{ path('mautic_dncdomain_index', query|merge({'domain': d.domain})) }}"{% if filters.domain == d.domain %} aria-current="true"{% endif %}>{{ d.domain }}</a>
+                      </th>
+                      <td class="num">{{ d.total }}</td>
+                      <td class="num">{{ d.unsubscribed }}</td>
+                      <td class="num">{{ d.bounced }}</td>
+                      <td class="num">{{ d.manual }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    {# ---------- Lista wpisów ---------- #}
+    <div class="col-md-8">
+      <div class="panel panel-default">
+        <div class="panel-heading">
+          <h2 class="panel-title">{{ 'mautic.dncdomain.list.title'|trans }}</h2>
+        </div>
+        <div class="panel-body">
+          {% if records is empty %}
+            <p>{{ 'mautic.dncdomain.list.empty'|trans }}</p>
+          {% else %}
+            <div class="table-responsive">
+              <table class="table table-striped table-hover dncd-table">
+                <caption class="dncd-sr">{{ 'mautic.dncdomain.list.caption'|trans({'%page%': page, '%pages%': totalPages}) }}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'mautic.dncdomain.col.contact'|trans }}</th>
+                    <th scope="col">{{ 'mautic.dncdomain.col.domain'|trans }}</th>
+                    <th scope="col">{{ 'mautic.dncdomain.col.channel'|trans }}</th>
+                    <th scope="col">{{ 'mautic.dncdomain.col.reason'|trans }}</th>
+                    <th scope="col">{{ 'mautic.dncdomain.col.date_added'|trans }}</th>
+                    <th scope="col">{{ 'mautic.dncdomain.col.comments'|trans }}</th>
+                    {% if canEdit %}<th scope="col"><span class="dncd-sr">{{ 'mautic.dncdomain.col.actions'|trans }}</span></th>{% endif %}
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for r in records %}
+                    {% set name = (r.firstname ~ ' ' ~ r.lastname)|trim %}
+                    {% set label = r.email ?: (name ?: '#' ~ r.leadId) %}
+                    <tr>
+                      <td>
+                        <a href="{{ path('mautic_contact_action', {'objectAction': 'view', 'objectId': r.leadId}) }}">{{ label }}</a>
+                        {% if name and r.email %}<br><span class="small text-muted">{{ name }}</span>{% endif %}
+                      </td>
+                      <td>
+                        {% if r.domain %}
+                          <a href="{{ path('mautic_dncdomain_index', query|merge({'domain': r.domain})) }}">{{ r.domain }}</a>
+                        {% else %}
+                          <span class="text-muted">{{ 'mautic.dncdomain.no_email'|trans }}</span>
+                        {% endif %}
+                      </td>
+                      <td>{{ ('mautic.dncdomain.channel.' ~ r.channel)|trans }}</td>
+                      <td>{{ ('mautic.dncdomain.reason.' ~ r.reasonKey)|trans }}</td>
+                      <td><time datetime="{{ r.dateAdded|replace({' ': 'T'}) }}">{{ r.dateAdded }}</time></td>
+                      <td class="small">{{ r.comments|length > 80 ? r.comments|slice(0, 80) ~ '…' : r.comments }}</td>
+                      {% if canEdit %}
+                        <td>
+                          <form method="post" action="{{ path('mautic_dncdomain_remove', {'dncId': r.dncId}) }}"
+                                data-confirm="{{ 'mautic.dncdomain.remove.confirm'|trans({'%contact%': label, '%channel%': r.channel}) }}"
+                                onsubmit="return window.confirm(this.getAttribute('data-confirm'));">
+                            <input type="hidden" name="_token" value="{{ csrfToken }}">
+                            <input type="hidden" name="page" value="{{ page }}">
+                            <input type="hidden" name="limit" value="{{ limit }}">
+                            {% for k, v in query %}
+                              {% if k != 'limit' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}
+                            {% endfor %}
+                            <button type="submit" class="btn btn-default btn-xs">
+                              <i class="ri-arrow-go-back-line" aria-hidden="true"></i>
+                              {{ 'mautic.dncdomain.remove'|trans }}<span class="dncd-sr">: {{ label }} ({{ r.channel }})</span>
+                            </button>
+                          </form>
+                        </td>
+                      {% endif %}
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+
+            {% if totalPages > 1 %}
+              <nav class="dncd-pager" aria-label="{{ 'mautic.dncdomain.pager'|trans }}">
+                {% if page > 1 %}
+                  <a class="btn btn-default" href="{{ path('mautic_dncdomain_index', query|merge({'page': page - 1})) }}" rel="prev">← {{ 'mautic.dncdomain.pager.prev'|trans }}</a>
+                {% endif %}
+                <span>{{ 'mautic.dncdomain.pager.position'|trans({'%page%': page, '%pages%': totalPages}) }}</span>
+                {% if page < totalPages %}
+                  <a class="btn btn-default" href="{{ path('mautic_dncdomain_index', query|merge({'page': page + 1})) }}" rel="next">{{ 'mautic.dncdomain.pager.next'|trans }} →</a>
+                {% endif %}
+              </nav>
+            {% endif %}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
